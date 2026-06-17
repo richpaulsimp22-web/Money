@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>💰 Money School</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:#FFF9F0;font-family:'Inter','Segoe UI','Helvetica Neue',Arial,sans-serif}
+    #app{max-width:600px;margin:0 auto;padding-bottom:40px}
+    .dots{display:flex;gap:7px;justify-content:center;padding:16px 0 0}
+    .dot{height:9px;border-radius:99px;background:#DDD;transition:width .3s,background .3s}
+    .card{background:#FFF;border-radius:28px;padding:26px 22px 30px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.06);display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:10px}
+    .page{min-height:100vh;background:#FFF9F0;display:flex;flex-direction:column;align-items:center;padding:24px 16px 40px}
+    .big-btn{color:#FFF;border:none;border-radius:20px;padding:15px 40px;font-size:19px;font-family:inherit;font-weight:800;cursor:pointer;letter-spacing:.3px;transition:transform .1s,box-shadow .1s}
+    .big-btn:disabled{background:#CCC!important;box-shadow:none!important;cursor:default}
+    .big-btn:active{transform:translateY(4px)!important}
+    .choice-btn{border-radius:17px;padding:13px 14px;cursor:pointer;display:flex;align-items:center;gap:12px;font-family:inherit;transition:transform .1s;width:100%;text-align:left;border:3px solid #DDD;background:#FFF3DC}
+    .choice-btn:hover{transform:scale(1.02)}
+    .choice-btn.save-opt{background:rgba(107,203,119,.13);border-color:#6BCB77}
+    .job-btn{border-radius:15px;padding:13px 18px;font-size:17px;font-weight:700;font-family:inherit;cursor:pointer;color:#2D2A32;display:flex;align-items:center;gap:11px;transition:background .2s,border .2s;border:3px solid #DDD;background:#FFF3DC;width:100%}
+    .job-btn.selected{background:#6BCB77;border-color:#6BCB77}
+    input{font-size:19px;padding:12px 18px;border-radius:14px;border:3px solid #4D96FF;width:85%;text-align:center;font-family:inherit;font-weight:700;color:#2D2A32;outline:none;background:#FFF}
+    .bar-wrap{width:100%;max-width:540px;background:#FFF;border-radius:16px;padding:12px 16px 8px;box-shadow:0 2px 12px rgba(0,0,0,.06);margin-bottom:8px}
+    .bar-label{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+    .bar-track{background:#EEE;border-radius:99px;height:18px;overflow:hidden}
+    .bar-fill{height:100%;border-radius:99px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+    .coins{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
+    .col-card{flex:1;min-width:125px;border-radius:17px;padding:13px 9px;text-align:center;border:3px solid}
+    .split{display:flex;gap:14px;width:100%;flex-wrap:wrap;justify-content:center}
+    .banner{border-radius:15px;padding:14px 16px;text-align:center;width:100%}
+    @keyframes fallDown{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(100vh) rotate(720deg);opacity:0}}
+    .confetti-piece{position:fixed;top:-20px;border-radius:2px;animation:fallDown ease-in infinite;pointer-events:none;z-index:100}
+    .hidden{display:none!important}
+  </style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────
+const S = {
+  page:0, name:'', job:null, choices:[], weekIdx:0,
+  INCOME:25, EXPENSES:15, LEFTOVER:10, WEEKS:3,
+  TOTAL_PAGES:10,
+};
+
+const weekOptions=[
+  {id:'pen',      label:'Buy a Cool Pen', cost:5,  emoji:'✏️'},
+  {id:'icecream', label:'Buy Ice Cream',  cost:8,  emoji:'🍦'},
+  {id:'save',     label:'Save It All!',   cost:0,  emoji:'🐷'},
+];
+const jobs=[
+  {id:'rubbish',    label:'Collect Rubbish',   emoji:'🗑️'},
+  {id:'books',      label:'Tidy Book Corner',  emoji:'📚'},
+  {id:'playground', label:'Playground Helper', emoji:'🛝'},
+];
+
+function totalSaved(){
+  return S.choices.reduce((a,c)=>{const o=weekOptions.find(x=>x.id===c);return a+(S.LEFTOVER-(o?.cost||0));},0);
+}
+function totalSpent(){
+  return S.choices.reduce((a,c)=>{const o=weekOptions.find(x=>x.id===c);return a+(o?.cost||0);},0);
+}
+
+// ── Render helpers ───────────────────────────────────────────────────
+function el(tag,attrs,...children){
+  const e=document.createElement(tag);
+  if(attrs)Object.entries(attrs).forEach(([k,v])=>{
+    if(k==='style'&&typeof v==='object')Object.assign(e.style,v);
+    else if(k==='className')e.className=v;
+    else if(k.startsWith('on')&&typeof v==='function')e.addEventListener(k.slice(2).toLowerCase(),v);
+    else e.setAttribute(k,v);
+  });
+  children.flat(Infinity).forEach(c=>{
+    if(c==null||c===false)return;
+    e.appendChild(typeof c==='string'||typeof c==='number'?document.createTextNode(c):c);
+  });
+  return e;
+}
+function svg(tag,attrs,...children){
+  const NS='http://www.w3.org/2000/svg';
+  const e=document.createElementNS(NS,tag);
+  if(attrs)Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));
+  children.flat(Infinity).forEach(c=>{
+    if(c==null||c===false)return;
+    e.appendChild(typeof c==='string'?document.createTextNode(c):c);
+  });
+  return e;
+}
+
+// ── SVG illustrations ────────────────────────────────────────────────
+function kidWaving(){
+  const C='#2D2A32',W='#FFFFFF',B='#4D96FF',S2='#FDDCB5';
+  return svg('svg',{viewBox:'0 0 160 200',width:130,height:162},
+    svg('ellipse',{cx:80,cy:140,rx:35,ry:45,fill:B}),
+    svg('circle',{cx:80,cy:75,r:38,fill:S2}),
+    svg('circle',{cx:68,cy:70,r:5,fill:C}),svg('circle',{cx:92,cy:70,r:5,fill:C}),
+    svg('circle',{cx:70,cy:68,r:2,fill:W}),svg('circle',{cx:94,cy:68,r:2,fill:W}),
+    svg('path',{d:'M65 87 Q80 100 95 87',stroke:C,'stroke-width':3,fill:'none','stroke-linecap':'round'}),
+    svg('ellipse',{cx:80,cy:43,rx:38,ry:15,fill:'#5C3A1E'}),
+    svg('line',{x1:115,y1:120,x2:148,y2:88,stroke:S2,'stroke-width':14,'stroke-linecap':'round'}),
+    svg('line',{x1:45,y1:120,x2:28,y2:148,stroke:S2,'stroke-width':14,'stroke-linecap':'round'}),
+    svg('line',{x1:65,y1:182,x2:55,y2:200,stroke:C,'stroke-width':12,'stroke-linecap':'round'}),
+    svg('line',{x1:95,y1:182,x2:105,y2:200,stroke:C,'stroke-width':12,'stroke-linecap':'round'}),
+  );
+}
+
+function piggyBank(coins=0,maxC=10){
+  const filled=Math.min(coins,maxC);
+  const P='#FFB3C6',PK='#FFB3C6',W='#FFFFFF',D='#2D2A32';
+  const s=svg('svg',{viewBox:'0 0 180 160',width:150,height:130},
+    svg('ellipse',{cx:88,cy:100,rx:65,ry:52,fill:'#FFB3C6'}),
+    svg('ellipse',{cx:148,cy:110,rx:22,ry:18,fill:'#FFC8D5'}),
+    svg('circle',{cx:142,cy:108,r:4,fill:'#CC9977'}),svg('circle',{cx:154,cy:108,r:4,fill:'#CC9977'}),
+    svg('ellipse',{cx:60,cy:55,rx:14,ry:18,fill:'#FFB3C6',transform:'rotate(-15,60,55)'}),
+    svg('ellipse',{cx:60,cy:55,rx:8,ry:11,fill:'#FFC8D5',transform:'rotate(-15,60,55)'}),
+    svg('circle',{cx:100,cy:85,r:6,fill:W}),
+    svg('circle',{cx:101,cy:85,r:3.5,fill:D}),
+    svg('circle',{cx:102,cy:84,r:1.5,fill:W}),
+    svg('path',{d:'M28 90 Q10 75 20 60 Q30 45 20 35',stroke:'#FFB3C6','stroke-width':5,fill:'none','stroke-linecap':'round'}),
+    svg('rect',{x:78,y:50,width:20,height:5,rx:2,fill:'#E587A0'}),
+    ...[...Array(filled)].map((_,i)=>svg('text',{x:62+(i%5)*16,y:132-Math.floor(i/5)*16,'font-size':13},'🪙')),
+    ...[55,75,95,115].map(x=>svg('rect',{x,y:148,width:14,height:18,rx:6,fill:'#FFB3C6'})),
+  );
+  return s;
+}
+
+function bike(){
+  return svg('svg',{viewBox:'0 0 200 150',width:160,height:120},
+    svg('circle',{cx:50,cy:105,r:38,fill:'none',stroke:'#4D96FF','stroke-width':8}),
+    svg('circle',{cx:150,cy:105,r:38,fill:'none',stroke:'#4D96FF','stroke-width':8}),
+    svg('line',{x1:50,y1:105,x2:100,y2:60,stroke:'#FF6B6B','stroke-width':7,'stroke-linecap':'round'}),
+    svg('line',{x1:100,y1:60,x2:150,y2:105,stroke:'#FF6B6B','stroke-width':7,'stroke-linecap':'round'}),
+    svg('line',{x1:100,y1:60,x2:80,y2:105,stroke:'#FF6B6B','stroke-width':7,'stroke-linecap':'round'}),
+    svg('line',{x1:80,y1:105,x2:150,y2:105,stroke:'#FF6B6B','stroke-width':7,'stroke-linecap':'round'}),
+    svg('line',{x1:100,y1:60,x2:120,y2:45,stroke:'#2D2A32','stroke-width':6,'stroke-linecap':'round'}),
+    svg('line',{x1:110,y1:40,x2:130,y2:40,stroke:'#2D2A32','stroke-width':6,'stroke-linecap':'round'}),
+    svg('line',{x1:80,y1:60,x2:80,y2:75,stroke:'#2D2A32','stroke-width':6,'stroke-linecap':'round'}),
+    svg('line',{x1:68,y1:60,x2:92,y2:60,stroke:'#2D2A32','stroke-width':8,'stroke-linecap':'round'}),
+    svg('circle',{cx:50,cy:105,r:6,fill:'#FFD93D'}),
+    svg('circle',{cx:150,cy:105,r:6,fill:'#FFD93D'}),
+  );
+}
+
+function iceCream(){
+  return svg('svg',{viewBox:'0 0 100 140',width:70,height:98},
+    svg('circle',{cx:50,cy:55,r:36,fill:'#FF6B6B'}),
+    svg('circle',{cx:35,cy:45,r:28,fill:'#FFB3C6'}),
+    svg('circle',{cx:62,cy:40,r:25,fill:'#FFD93D'}),
+    svg('polygon',{points:'50,90 30,140 70,140',fill:'#FFD93D'}),
+    svg('line',{x1:30,y1:140,x2:70,y2:140,stroke:'#CC9977','stroke-width':3}),
+  );
+}
+
+function coolPen(){
+  return svg('svg',{viewBox:'0 0 60 180',width:44,height:132},
+    svg('rect',{x:22,y:10,width:16,height:130,rx:8,fill:'#4D96FF'}),
+    svg('polygon',{points:'22,140 38,140 30,175',fill:'#FFD93D'}),
+    svg('rect',{x:22,y:10,width:16,height:20,rx:8,fill:'#C77DFF'}),
+    svg('rect',{x:24,y:30,width:12,height:4,rx:2,fill:'rgba(255,255,255,.5)'}),
+  );
+}
+
+function swimmingTrip(){
+  const rays=[...Array(8)].map((_,i)=>svg('line',{
+    x1:160,y1:30,
+    x2:160+Math.cos(i*45*Math.PI/180)*36,
+    y2:30+Math.sin(i*45*Math.PI/180)*36,
+    stroke:'#FFD93D','stroke-width':4,'stroke-linecap':'round'
+  }));
+  return svg('svg',{viewBox:'0 0 200 140',width:155,height:109},
+    svg('rect',{x:0,y:80,width:200,height:60,fill:'#4D96FF'}),
+    svg('path',{d:'M0 80 Q25 70 50 80 Q75 90 100 80 Q125 70 150 80 Q175 90 200 80',fill:'rgba(255,255,255,.33)'}),
+    svg('circle',{cx:160,cy:30,r:22,fill:'#FFD93D'}),
+    ...rays,
+    svg('circle',{cx:70,cy:78,r:14,fill:'#FDDCB5'}),
+    svg('path',{d:'M56 85 Q70 110 84 85',stroke:'#FF6B6B','stroke-width':5,fill:'none','stroke-linecap':'round'}),
+    svg('line',{x1:56,y1:92,x2:30,y2:82,stroke:'#FDDCB5','stroke-width':7,'stroke-linecap':'round'}),
+    svg('line',{x1:84,y1:92,x2:110,y2:78,stroke:'#FDDCB5','stroke-width':7,'stroke-linecap':'round'}),
+  );
+}
+
+function trophy(){
+  return svg('svg',{viewBox:'0 0 120 140',width:96,height:112},
+    svg('rect',{x:40,y:115,width:40,height:12,rx:4,fill:'#F4C430'}),
+    svg('rect',{x:30,y:127,width:60,height:10,rx:4,fill:'#F4C430'}),
+    svg('rect',{x:52,y:95,width:16,height:22,rx:3,fill:'#F4C430'}),
+    svg('path',{d:'M20 20 L100 20 L90 80 Q60 100 30 80 Z',fill:'#FFD93D'}),
+    svg('path',{d:'M20 20 Q5 25 8 50 Q11 75 30 80',stroke:'#F4C430','stroke-width':8,fill:'none'}),
+    svg('path',{d:'M100 20 Q115 25 112 50 Q109 75 90 80',stroke:'#F4C430','stroke-width':8,fill:'none'}),
+    svg('text',{x:60,y:65,'text-anchor':'middle','font-size':28},'⭐'),
+  );
+}
+
+// ── UI components ────────────────────────────────────────────────────
+function makeBar(label,value,maxV,color,emoji){
+  const pct=Math.max(0,Math.round((value/maxV)*100));
+  return el('div',{},
+    el('div',{className:'bar-label'},
+      el('span',{style:{fontSize:'17px'}},emoji),
+      el('span',{style:{fontWeight:700,fontSize:'14px'}},' '+label+' '),
+      el('span',{style:{fontWeight:800,fontSize:'14px',color}},'$'+value),
+    ),
+    el('div',{className:'bar-track'},
+      el('div',{className:'bar-fill',style:{width:pct+'%',background:color}}),
+    ),
+  );
+}
+
+function savingsBar(earned,spent,saved,maxVal){
+  const max=maxVal||75;
+  const w=el('div',{className:'bar-wrap'},
+    el('p',{style:{fontWeight:800,fontSize:'12px',margin:'0 0 8px',color:'#999',textAlign:'center',letterSpacing:'1px',textTransform:'uppercase'}},'My Money'),
+    makeBar('Earned',earned,max,'#6BCB77','💚'),
+    makeBar('Spent',spent,max,'#FF6B6B','🛍️'),
+    makeBar('Saved',saved,max,'#FFD93D','🐷'),
+  );
+  return w;
+}
+
+function bigBtn(text,color,onClick,disabled=false){
+  const b=el('button',{className:'big-btn',style:{background:disabled?'#CCC':color,boxShadow:disabled?'none':`0 6px 0 ${color}99`},onClick,disabled},text);
+  return b;
+}
+
+function coins(count,size=19){
+  const d=el('div',{className:'coins'});
+  for(let i=0;i<count;i++) d.appendChild(el('span',{style:{fontSize:size+'px'}},'🪙'));
+  return d;
+}
+
+function colCard(borderColor,bgAlpha,...children){
+  return el('div',{className:'col-card',style:{borderColor,background:borderColor+bgAlpha}},...children);
+}
+
+function makeConfetti(){
+  const colors=['#FF6B6B','#FFD93D','#6BCB77','#4D96FF','#C77DFF'];
+  for(let i=0;i<40;i++){
+    const p=document.createElement('div');
+    p.className='confetti-piece';
+    p.style.left=Math.random()*100+'%';
+    p.style.width=(6+Math.random()*8)+'px';
+    p.style.height=(6+Math.random()*8)+'px';
+    p.style.background=colors[Math.floor(Math.random()*colors.length)];
+    p.style.borderRadius=Math.random()>.5?'50%':'2px';
+    p.style.animationDuration=(1.5+Math.random())+'s';
+    p.style.animationDelay=(Math.random()*1.5)+'s';
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(),6000);
+  }
+}
+
+// ── Page builders ────────────────────────────────────────────────────
+function page0(){
+  const nameInput=el('input',{type:'text',placeholder:'Type your name...',value:S.name});
+  const btn=bigBtn("Let's Go! 🚀",'#4D96FF',()=>{S.name=nameInput.value.trim();if(S.name)go(1);},!S.name);
+  nameInput.addEventListener('input',()=>{
+    S.name=nameInput.value.trim();
+    btn.disabled=!S.name;
+    btn.style.background=S.name?'#4D96FF':'#CCC';
+    btn.style.boxShadow=S.name?'0 6px 0 #4D96FF99':'none';
+  });
+  return el('div',{className:'page'},
+    el('div',{className:'card',style:{background:'#FFD93D'}},
+      el('h1',{style:{fontSize:'32px',fontWeight:800,color:'#2D2A32',textAlign:'center',margin:0}},'💰 Money School'),
+      el('p',{style:{fontSize:'19px',fontWeight:600,textAlign:'center',margin:0}},"Let's learn about money!"),
+      kidWaving(),
+      el('p',{style:{fontSize:'17px',fontWeight:600,textAlign:'center',margin:0}},'What is your name?'),
+      nameInput,btn,
+    )
+  );
+}
+
+function page1(){
+  let selectedJob=S.job;
+  const buttons={};
+  const nextBtn=bigBtn('Next ➡️','#6BCB77',()=>{if(selectedJob){S.job=selectedJob;go(2);}},!selectedJob);
+  const jobList=el('div',{style:{display:'flex',flexDirection:'column',gap:'11px',width:'100%'}},
+    ...jobs.map(j=>{
+      const b=el('button',{className:'job-btn'+(S.job===j.id?' selected':''),onClick:()=>{
+        selectedJob=j.id;S.job=j.id;
+        jobs.forEach(x=>{if(buttons[x.id])buttons[x.id].className='job-btn'+(x.id===j.id?' selected':'');});
+        nextBtn.disabled=false;nextBtn.style.background='#6BCB77';nextBtn.style.boxShadow='0 6px 0 #6BCB7799';
+      }},
+        el('span',{style:{fontSize:'28px'}},j.emoji),' '+j.label,
+      );
+      buttons[j.id]=b;return b;
+    })
+  );
+  return el('div',{className:'page'},
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'Hi '+S.name+'! 👋'),
+      el('p',{style:{fontSize:'18px',fontWeight:600,textAlign:'center',margin:0}},'Pick a school job!'),
+      jobList,nextBtn,
+    )
+  );
+}
+
+function page2(){
+  return el('div',{className:'page'},
+    savingsBar(25,15,0,75),
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'You Earn Money! 🎉'),
+      el('p',{style:{fontSize:'18px',fontWeight:600,textAlign:'center',margin:0}},'Every week you earn ',el('b',{style:{color:'#6BCB77'}},'$25'),' for your school job!'),
+      el('div',{style:{background:'#FFF3DC',borderRadius:'14px',padding:'14px 18px',width:'100%'}},
+        el('p',{style:{fontSize:'14px',fontWeight:600,textAlign:'center',marginBottom:'7px',marginTop:0}},'Your $25 earnings:'),
+        coins(25,19),
+      ),
+      bigBtn('Next ➡️','#6BCB77',()=>go(3)),
+    )
+  );
+}
+
+function page3(){
+  return el('div',{className:'page'},
+    savingsBar(25,15,0,75),
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'First: Pay for Needs'),
+      el('p',{style:{fontSize:'18px',fontWeight:600,textAlign:'center',margin:0}},'School lunch costs ',el('b',{style:{color:'#FF6B6B'}},'$15'),' every week.'),
+      el('div',{style:{display:'flex',gap:'14px',alignItems:'center',flexWrap:'wrap',justifyContent:'center'}},
+        el('div',{style:{textAlign:'center'}},
+          el('p',{style:{fontSize:'12px',fontWeight:700,color:'#888',marginBottom:'3px',marginTop:0}},'EARNED'),
+          coins(10,18),coins(10,18),coins(5,18),
+        ),
+        el('span',{style:{fontSize:'32px'}},'➖'),
+        el('div',{style:{textAlign:'center'}},
+          el('p',{style:{fontSize:'12px',fontWeight:700,color:'#888',marginBottom:'3px',marginTop:0}},'LUNCH'),
+          el('span',{style:{fontSize:'36px'}},'🥪'),
+          el('p',{style:{fontSize:'19px',fontWeight:800,color:'#FF6B6B',margin:0}},'$15'),
+        ),
+        el('span',{style:{fontSize:'32px'}},'═'),
+        el('div',{style:{textAlign:'center'}},
+          el('p',{style:{fontSize:'12px',fontWeight:700,color:'#888',marginBottom:'3px',marginTop:0}},'LEFT'),
+          coins(10,18),
+          el('p',{style:{fontSize:'19px',fontWeight:800,color:'#6BCB77',margin:0}},'$10'),
+        ),
+      ),
+      bigBtn('Next ➡️','#4D96FF',()=>go(4)),
+    )
+  );
+}
+
+function page4(){
+  return el('div',{className:'page'},
+    savingsBar(25,15,10,75),
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'You Have $10 Left! 💚'),
+      el('p',{style:{fontSize:'18px',fontWeight:600,textAlign:'center',margin:0}},'Every week after lunch you keep ',el('b',{style:{color:'#6BCB77'}},'$10!')),
+      el('div',{style:{display:'flex',gap:'8px',alignItems:'flex-end',justifyContent:'center'}},
+        piggyBank(4),
+        el('div',{style:{textAlign:'center'}},
+          el('span',{style:{fontSize:'28px',fontWeight:800}},'+$10'),
+          el('br',{}),
+          el('span',{style:{fontSize:'20px'}},'every week'),
+        ),
+      ),
+      el('p',{style:{fontSize:'15px',fontWeight:600,color:'#888',textAlign:'center',margin:0}},'Now you must decide: spend it or save it?'),
+      bigBtn('Next ➡️','#C77DFF',()=>go(5)),
+    )
+  );
+}
+
+function page5(){
+  const ts=totalSaved(), tsp=totalSpent(), wi=S.weekIdx;
+  const earned=25*(wi+1), spent=15*(wi+1)+tsp;
+  return el('div',{className:'page'},
+    savingsBar(earned,spent,ts,75),
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'Week '+(wi+1)+' of '+S.WEEKS),
+      wi>0?el('div',{style:{background:'#FFF3DC',borderRadius:'13px',padding:'9px 14px',width:'100%',textAlign:'center'}},
+        el('p',{style:{margin:0,fontSize:'14px',fontWeight:700,color:'#666'}},
+          'So far saved: ',el('b',{style:{color:'#6BCB77'}},'$'+ts),' | spent on treats: ',el('b',{style:{color:'#FF6B6B'}},'$'+tsp),
+        )
+      ):el('span',{}),
+      el('p',{style:{fontSize:'18px',fontWeight:600,textAlign:'center',margin:0}},'You have ',el('b',{style:{color:'#6BCB77'}},'$10'),' this week!'),
+      el('p',{style:{fontSize:'15px',fontWeight:600,textAlign:'center',margin:0}},'What do you want to do?'),
+      el('div',{style:{display:'flex',flexDirection:'column',gap:'12px',width:'100%'}},
+        ...weekOptions.map(opt=>el('button',{
+          className:'choice-btn'+(opt.id==='save'?' save-opt':''),
+          onClick:()=>{
+            S.choices=[...S.choices,opt.id];
+            if(S.weekIdx+1<S.WEEKS){S.weekIdx++;render();}
+            else go(6);
+          }
+        },
+          el('div',{style:{width:'54px',display:'flex',justifyContent:'center',flexShrink:0}},
+            opt.id==='pen'?coolPen():opt.id==='icecream'?iceCream():piggyBank(3),
+          ),
+          el('div',{style:{textAlign:'left'}},
+            el('p',{style:{margin:0,fontSize:'16px',fontWeight:800,color:'#2D2A32'}},opt.label),
+            el('p',{style:{margin:0,fontSize:'13px',fontWeight:700,color:opt.cost===0?'#6BCB77':'#FF6B6B'}},
+              opt.cost===0?'Save $10 💚':'Spend $'+opt.cost+' 🛍️ (keep $'+(10-opt.cost)+')',
+            ),
+          ),
+        ))
+      ),
+    )
+  );
+}
+
+function page6(){
+  const ts=totalSaved(), tsp=totalSpent();
+  const earned=25*3, spent=15*3+tsp;
+  let reward;
+  if(ts>=25)reward=el('div',{style:{textAlign:'center'}},bike(),el('p',{style:{fontSize:'19px',fontWeight:600,color:'#6BCB77',textAlign:'center',margin:0}},'You saved ',el('b',{},'$'+ts),'! Enough for something BIG! 🎉'));
+  else if(ts>=15)reward=el('div',{style:{textAlign:'center'}},swimmingTrip(),el('p',{style:{fontSize:'19px',fontWeight:600,color:'#4D96FF',textAlign:'center',margin:0}},'You saved ',el('b',{},'$'+ts),'! Great start!'));
+  else reward=el('div',{style:{textAlign:'center'}},el('div',{style:{fontSize:'52px',textAlign:'center'}},'🛍️'),el('p',{style:{fontSize:'19px',fontWeight:600,color:'#FF6B6B',textAlign:'center',margin:0}},'You saved only ',el('b',{},'$'+ts),'. Lots went on treats!'));
+  return el('div',{className:'page'},
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'Your 3-Week Results! 📊'),
+      el('div',{style:{background:'#FFF3DC',borderRadius:'17px',padding:'16px 18px',width:'100%',display:'flex',flexDirection:'column',gap:'9px'}},
+        makeBar('Earned',earned,earned,'#6BCB77','💚'),
+        makeBar('Spent (needs+treats)',spent,earned,'#FF6B6B','🛍️'),
+        makeBar('Saved',ts,earned,'#FFD93D','🐷'),
+      ),
+      reward,
+      bigBtn('What if I played it smart? 🤔','#4D96FF',()=>go(7)),
+    )
+  );
+}
+
+function page7(){
+  const ts=totalSaved();
+  const smartSaved=30, spendSaved=6;
+  return el('div',{className:'page'},
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'What Could Have Happened? 🔍'),
+      el('p',{style:{fontSize:'15px',fontWeight:600,textAlign:'center',margin:0}},'Same 3 weeks. Same $10 left each week. Different choices!'),
+      el('div',{style:{display:'flex',gap:'9px',width:'100%',justifyContent:'center',flexWrap:'wrap'}},
+        // Smart saver
+        colCard('#6BCB77','22',
+          el('p',{style:{fontSize:'12px',fontWeight:800,color:'#6BCB77',margin:'0 0 7px',textTransform:'uppercase',letterSpacing:'.5px'}},'Smart Saver'),
+          piggyBank(8,10),
+          el('p',{style:{fontSize:'12px',fontWeight:600,color:'#555',margin:'5px 0 1px'}},'Saved all $10 each week'),
+          el('p',{style:{fontSize:'21px',fontWeight:800,color:'#6BCB77',margin:0}},'$'+smartSaved),
+          el('p',{style:{fontSize:'11px',fontWeight:600,color:'#888',margin:'3px 0 0'}},'saved in 3 weeks'),
+          bike(),
+          el('p',{style:{fontSize:'11px',fontWeight:700,color:'#6BCB77',margin:'3px 0 0'}},'New bike! 🚴'),
+        ),
+        // You
+        colCard('#4D96FF','18',
+          el('p',{style:{fontSize:'12px',fontWeight:800,color:'#4D96FF',margin:'0 0 7px',textTransform:'uppercase',letterSpacing:'.5px'}},'You!'),
+          piggyBank(Math.round((ts/30)*10),10),
+          el('p',{style:{fontSize:'12px',fontWeight:600,color:'#555',margin:'5px 0 1px'}},'Your actual choices'),
+          el('p',{style:{fontSize:'21px',fontWeight:800,color:'#4D96FF',margin:0}},'$'+ts),
+          el('p',{style:{fontSize:'11px',fontWeight:600,color:'#888',margin:'3px 0 0'}},'saved in 3 weeks'),
+          el('div',{style:{fontSize:'44px',marginTop:'7px',textAlign:'center'}},ts>=25?'🚴':ts>=15?'🏊':'🛍️'),
+          el('p',{style:{fontSize:'11px',fontWeight:700,color:'#4D96FF',margin:'3px 0 0'}},ts>=25?'Amazing!':ts>=15?'Good effort!':'Try saving more!'),
+        ),
+        // Big spender
+        colCard('#FF6B6B','18',
+          el('p',{style:{fontSize:'12px',fontWeight:800,color:'#FF6B6B',margin:'0 0 7px',textTransform:'uppercase',letterSpacing:'.5px'}},'Big Spender'),
+          piggyBank(1,10),
+          el('p',{style:{fontSize:'12px',fontWeight:600,color:'#555',margin:'5px 0 1px'}},'Ice cream every week'),
+          el('p',{style:{fontSize:'21px',fontWeight:800,color:'#FF6B6B',margin:0}},'$'+spendSaved),
+          el('p',{style:{fontSize:'11px',fontWeight:600,color:'#888',margin:'3px 0 0'}},'saved in 3 weeks'),
+          iceCream(),iceCream(),
+          el('p',{style:{fontSize:'11px',fontWeight:700,color:'#FF6B6B',margin:'3px 0 0'}},'No big prizes 😔'),
+        ),
+      ),
+      el('div',{className:'banner',style:{background:'rgba(255,217,61,.4)'}},
+        el('p',{style:{fontSize:'17px',fontWeight:800,color:'#2D2A32',margin:0}},'Spend less than you earn.'),
+        el('p',{style:{fontSize:'14px',fontWeight:600,color:'#555',margin:'5px 0 0'}},'Your savings grow — and you can buy bigger things later!'),
+      ),
+      bigBtn('I get it! 🌟','#6BCB77',()=>go(8)),
+    )
+  );
+}
+
+function page8(){
+  return el('div',{className:'page'},
+    el('div',{className:'card'},
+      el('h2',{style:{fontSize:'27px',fontWeight:800,textAlign:'center',margin:0}},'The Big Rule 🌟'),
+      el('div',{className:'split'},
+        el('div',{style:{flex:1,minWidth:'135px',background:'rgba(255,107,107,.13)',border:'3px solid #FF6B6B',borderRadius:'17px',padding:'13px 11px',textAlign:'center'}},
+          el('p',{style:{fontSize:'13px',fontWeight:800,color:'#FF6B6B',margin:'0 0 7px'}},'SPENT IT ALL'),
+          iceCream(),iceCream(),
+          el('p',{style:{fontSize:'16px',fontWeight:800,color:'#FF6B6B',marginTop:'7px'}},'$0 saved'),
+          el('p',{style:{fontSize:'12px',fontWeight:600,color:'#888',margin:0}},'No big prizes'),
+        ),
+        el('div',{style:{flex:1,minWidth:'135px',background:'rgba(107,203,119,.13)',border:'3px solid #6BCB77',borderRadius:'17px',padding:'13px 11px',textAlign:'center'}},
+          el('p',{style:{fontSize:'13px',fontWeight:800,color:'#6BCB77',margin:'0 0 7px'}},'SAVED IT!'),
+          bike(),
+          el('p',{style:{fontSize:'16px',fontWeight:800,color:'#6BCB77',marginTop:'7px'}},'$30 saved'),
+          el('p',{style:{fontSize:'12px',fontWeight:600,color:'#888',margin:0}},'New bike! 🚴'),
+        ),
+      ),
+      el('div',{className:'banner',style:{background:'rgba(255,217,61,.33)'}},
+        el('p',{style:{fontSize:'18px',fontWeight:800,color:'#2D2A32',margin:0}},'Spend less than you earn.'),
+        el('p',{style:{fontSize:'14px',fontWeight:600,color:'#555',margin:'5px 0 0'}},'Savings grow. Bigger things become possible!'),
+      ),
+      bigBtn('Finish! 🎉','#6BCB77',()=>go(9)),
+    )
+  );
+}
+
+function page9(){
+  const ts=totalSaved();
+  let msg;
+  if(ts>=25)msg=el('p',{style:{fontSize:'16px',fontWeight:700,color:'#6BCB77',margin:0}},'You saved ',el('b',{},'$'+ts),' — super saver! 🏆');
+  else if(ts>=15)msg=el('p',{style:{fontSize:'16px',fontWeight:700,color:'#4D96FF',margin:0}},'You saved ',el('b',{},'$'+ts),' — good effort! Try for $30 next time!');
+  else msg=el('p',{style:{fontSize:'16px',fontWeight:700,color:'#FF6B6B',margin:0}},'You saved ',el('b',{},'$'+ts),' — try saving all $10 next time! 💪');
+  return el('div',{className:'page',style:{justifyContent:'center'}},
+    el('div',{className:'card',style:{background:'linear-gradient(135deg,#FFD93D,#FF6B6B)',gap:'20px'}},
+      el('h2',{style:{fontSize:'28px',fontWeight:800,color:'#FFF',textAlign:'center',margin:0}},'🎉 Amazing, '+S.name+'! 🎉'),
+      trophy(),
+      el('div',{style:{background:'#FFF',borderRadius:'18px',padding:'16px 22px',textAlign:'center',boxShadow:'0 4px 20px rgba(0,0,0,.12)'}},
+        el('p',{style:{fontSize:'20px',fontWeight:800,color:'#2D2A32',margin:'0 0 3px'}},'⭐ Live Below Your Means ⭐'),
+        el('p',{style:{fontSize:'15px',fontWeight:600,color:'#555',margin:0}},'Spend less than you earn.'),
+        el('p',{style:{fontSize:'15px',fontWeight:600,color:'#555',margin:'3px 0 0'}},'Save money for bigger things later!'),
+      ),
+      el('div',{style:{background:'rgba(255,255,255,.73)',borderRadius:'13px',padding:'11px 16px',textAlign:'center'}},msg),
+      bigBtn('Play Again! 🔄','#2D2A32',()=>{
+        S.page=0;S.name='';S.job=null;S.choices=[];S.weekIdx=0;render();
+      }),
+    )
+  );
+}
+
+const pageBuilders=[page0,page1,page2,page3,page4,page5,page6,page7,page8,page9];
+
+// ── Dots ──────────────────────────────────────────────────────────────
+function makeDots(){
+  const d=el('div',{className:'dots'});
+  for(let i=0;i<S.TOTAL_PAGES-1;i++){
+    const dot=el('div',{className:'dot',style:{width:i===S.page?'22px':'9px',background:i===S.page?'#4D96FF':i<S.page?'#6BCB77':'#DDD'}});
+    d.appendChild(dot);
+  }
+  return d;
+}
+
+// ── Render ────────────────────────────────────────────────────────────
+function go(n){S.page=n;render();}
+
+function render(){
+  const app=document.getElementById('app');
+  app.innerHTML='';
+  const p=Math.min(S.page,S.TOTAL_PAGES-1);
+  if(p<9)app.appendChild(makeDots());
+  app.appendChild(pageBuilders[p]());
+  if(p===9)makeConfetti();
+  window.scrollTo(0,0);
+}
+
+render();
+</script>
+</body>
+</html>
